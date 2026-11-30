@@ -172,7 +172,7 @@ _last = {}
         """
         return self.__process.recv(varname)
 
-    def recv_and_exec(self, context: dict = {}) -> dict:
+    def recv_and_exec(self, context: dict | None = None) -> dict:
         """
         Receive a string from MAD-NG and execute it.
 
@@ -184,6 +184,8 @@ _last = {}
         Returns:
             dict: The updated execution environment.
         """
+        if context is None:
+            context = {}
         context["mad"] = self
         return self.__process.recv_and_exec(context)
 
@@ -276,7 +278,7 @@ _last = {}
     # ---------------------------------------------------------------------------------------------------------#
 
     # -------------------------------- Dealing with communication of variables --------------------------------#
-    def send_vars(self, **varnames: str | int | float | np.ndarray | bool | list):
+    def send_vars(self, **varnames: str | float | np.ndarray | bool | list):
         """
         Send multiple named variables to the MAD-NG process.
 

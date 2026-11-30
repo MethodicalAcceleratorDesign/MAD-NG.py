@@ -96,3 +96,10 @@ def test_signal_handler_not_called_in_non_main_thread(mock_setup_signal_handler)
     thread.start()
     thread.join()
     mock_setup_signal_handler.assert_not_called()
+
+
+def test_recv_raises_when_the_process_died():
+    mad = MAD(stdout="/dev/null", redirect_stderr=True)
+    mad.send("os.exit(1)")
+    with pytest.raises(BrokenPipeError):
+        mad.recv()
