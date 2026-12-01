@@ -1,3 +1,6 @@
+0.11.0 (2026/12/01) \
+Update to MAD-NG 1.2.0
+
 0.10.0 (2026/11/21) \
 `MAD.load` and `MAD.loadfile` now call MAD-NG's `load (ld [, source [, mode [, env]]])` and `loadfile ([filename [, mode [, env]]])` (fixes #26). They return a callable reference to the compiled chunk, or `(None, message)` on failure. \
 Breaking: the previous behaviour is renamed to `MAD.import_module(module, *names)` and `MAD.import_file(path, *names)`. \
