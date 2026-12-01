@@ -1,5 +1,6 @@
 0.11.0 (2026/12/01) \
-Update to MAD-NG 1.2.0
+Update to MAD-NG 1.2.0 \
+`recv` raises `BrokenPipeError` instead of returning garbage when the MAD-NG process has died. Ruff bumped to 0.17.
 
 0.10.0 (2026/11/21) \
 `MAD.load` and `MAD.loadfile` now call MAD-NG's `load (ld [, source [, mode [, env]]])` and `loadfile ([filename [, mode [, env]]])` (fixes #26). They return a callable reference to the compiled chunk, or `(None, message)` on failure. \

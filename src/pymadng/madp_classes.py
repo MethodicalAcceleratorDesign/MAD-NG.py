@@ -47,7 +47,7 @@ class MadRef(BaseMadRef):
     def __setitem__(
         self,
         item: str | int,
-        value: str | int | float | np.ndarray | bool | list | BaseMadRef,
+        value: str | float | np.ndarray | bool | list | BaseMadRef,
     ):
         if isinstance(item, int):
             item = item + 1  # Ints need to be incremented by 1 to match MAD-NG indexing
@@ -122,7 +122,7 @@ class MadRef(BaseMadRef):
             f"<{self.__class__.__name__}("
             f"Name: {self._name}, "
             f"Parent: {self._parent}, "
-            f"Process: {repr(self._mad)}, "
+            f"Process: {self._mad!r}, "
             f"Type: {type(self).__name__})>"
         )
 
@@ -378,8 +378,6 @@ class MadLastObject(MadLast, MadObject):
 
     Provides seamless integration of temporary MAD-NG objects with Python functionality.
     """
-
-    pass
 
 
 type_str[MadRef] = "ref_"
