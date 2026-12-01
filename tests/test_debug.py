@@ -19,16 +19,16 @@ def test_logfile(tmp_path):
     assert test_log1.read_text() == example_log.read_text()
 
     with MAD(stdout=test_log2, debug=True) as mad:
-        mad.send("!This is a line that does nothing")
+        mad.send("-- This is a line that does nothing")
         mad.send("print('hello world')")
 
     text = test_log2.read_text()
-    assert "[!This is a line that does nothing]" in text
+    assert "[-- This is a line that does nothing]" in text
     assert "hello world\n" in text
     assert "[print('hello world')]" in text
 
     with MAD(stdout=test_log2, debug=False) as mad:
-        mad.send("!This is a line that does nothing")
+        mad.send("-- This is a line that does nothing")
         mad.send("print('hello world')")
 
     assert test_log2.read_text() == "hello world\n"

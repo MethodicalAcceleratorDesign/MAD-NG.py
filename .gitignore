@@ -131,3 +131,4 @@ dmypy.json
 #tfs tables and txt files
 *.tfs
 */output.txt
+scratch_tmp/

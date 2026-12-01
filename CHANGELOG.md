@@ -1,3 +1,6 @@
+1.0.0 (2026/12/02) \
+First stable release: the public API (`MAD`, `send`/`recv`, `MadRef`, `to_df`, `load`/`loadfile`) is now stable and follows semantic versioning. Updated to MAD-NG 1.2.0 (1.2.0 or later required). `recv` raises `BrokenPipeError` instead of returning garbage when the MAD-NG process has died. License metadata uses the SPDX expression `GPL-3.0-or-later`. Ruff bumped to 0.17.
+
 0.10.0 (2026/11/21) \
 `MAD.load` and `MAD.loadfile` now call MAD-NG's `load (ld [, source [, mode [, env]]])` and `loadfile ([filename [, mode [, env]]])` (fixes #26). They return a callable reference to the compiled chunk, or `(None, message)` on failure. \
 Breaking: the previous behaviour is renamed to `MAD.import_module(module, *names)` and `MAD.import_file(path, *names)`. \

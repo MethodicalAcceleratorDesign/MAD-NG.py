@@ -16,8 +16,8 @@ authors:
   given-names: Laurent
   orcid: "https://orcid.org/0000-0002-5184-062X"
 
-version: 0.9.1
-date-released: 2026-03-31
+version: 1.0.0
+date-released: 2026-12-02
 doi: 10.5281/zenodo.19351899
 url: "https://pymadng.readthedocs.io/en/latest/"
 license: "GPL-3.0"

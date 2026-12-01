@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import logging
 import os
 import select
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from numpy.typing import DTypeLike
+
+logger = logging.getLogger(__name__)
 
 # TODO: look at cpymad for the suppression of the error messages at exit - copy? (jgray 2024)
 
@@ -77,13 +80,15 @@ class MadProcess:
         # Convert stdout to a file descriptor
         try:
             stdout_fileno: int = stdout.fileno()
-        except AttributeError as e:
+        except (AttributeError, io.UnsupportedOperation) as e:
             raise TypeError(
                 "Stdout must be a file name, file descriptor, or an object with the fileno method"
             ) from e
 
         # Redirect stderr to stdout, if specified
-        stderr = stdout if redirect_stderr else _real_stream(sys.stderr, sys.__stderr__).fileno()
+        stderr_fileno = (
+            stdout_fileno if redirect_stderr else _real_stream(sys.stderr, sys.__stderr__).fileno()
+        )
 
         # Create a chunk of code to start the process
         lua_debug_flag = "true" if debug else "false"
@@ -98,12 +103,8 @@ class MadProcess:
             bufsize=0,
             stdin=mad_read,  # Set the stdin of MAD to the read end of the pipe
             stdout=stdout_fileno,  # Forward stdout
-            stderr=stderr,  # Forward stderr
-            pass_fds=[
-                mad_write,
-                stdout_fileno,
-                _real_stream(sys.stderr, sys.__stderr__).fileno(),
-            ],  # Don't close these (python closes all fds by default)
+            stderr=stderr_fileno,  # Forward stderr
+            pass_fds=[mad_write, stdout_fileno, stderr_fileno],  # Python closes other fds
         )
 
         # Close the ends of the pipes that are not used by the process
@@ -129,7 +130,11 @@ class MadProcess:
         )  # May not work on windows
 
         # Check if MAD started successfully using select
-        mad_rtrn = self.recv()
+        try:
+            mad_rtrn = self.recv()
+        except BrokenPipeError:
+            self.close()
+            raise OSError(f"Could not start {mad_path} process: it exited immediately") from None
         if not startup_status_checker[0] or mad_rtrn != "started":
             self.close()
             if mad_rtrn == "started":
@@ -254,7 +259,7 @@ class MadProcess:
         self.varname = varname  # For mad reference
         return type_fun[typ]["recv"](self)  # type: ignore
 
-    def recv_and_exec(self, env: dict = {}) -> dict:
+    def recv_and_exec(self, env: dict | None = None) -> dict:
         """Receive a command string from MAD-NG and execute it.
 
         The execution context includes numpy as np and the mad process instance.
@@ -265,12 +270,11 @@ class MadProcess:
             dict: The updated environment dictionary after executing the received command.
         """
         # Check if user has already defined mad (madp_object will have mad defined), otherwise define it
-        try:
-            env["mad"]
-        except KeyError:
-            env["mad"] = self
+        if env is None:
+            env = {}
+        env.setdefault("mad", self)
 
-        exec(compile(self.recv(), "ffrom_mad", "exec"), self.python_exec_context, env)
+        exec(compile(self.recv(), "ffrom_mad", "exec"), self.python_exec_context, env)  # noqa: S102
         return env
 
     # ----------------- Dealing with communication of variables ---------------- #
@@ -322,7 +326,7 @@ class MadProcess:
                 # Wait for the mad side to finish
                 close_msg = self.recv("closing")
                 if close_msg != "<closing pipe>":
-                    logging.warning(
+                    logger.warning(
                         f"Unexpected message received: {close_msg}, MAD-NG may not have completed properly"
                     )
 
@@ -347,7 +351,8 @@ class MadProcess:
 
     def __del__(self):
         """Destructor: Close the MAD process gracefully."""
-        self.close()
+        if hasattr(self, "process"):
+            self.close()
 
 
 class BaseMadRef:
@@ -933,6 +938,15 @@ def recv_err(self: MadProcess):
     raise RuntimeError("MAD Errored (see the MAD error output)")
 
 
+def recv_closed(self: MadProcess):
+    """Raise when MAD-NG closed its pipe, i.e. the process died.
+
+    Raises:
+        BrokenPipeError: Always.
+    """
+    raise BrokenPipeError("MAD-NG closed its pipe: the process died")
+
+
 # ---------------------------- dispatch tables ------------------------------- #
 type_fun = {
     "nil_": {"recv": recv_nil, "send": send_nil},
@@ -956,12 +970,12 @@ type_fun = {
     "tpsa": {"recv": recv_dbl_tpsa},
     "ctpa": {"recv": recv_cpx_tpsa},
     "err_": {"recv": recv_err},
-    "": {"recv": BrokenPipeError},
+    "": {"recv": recv_closed},
 }
 
 
 def get_typestr(
-    a: str | int | float | np.ndarray | bool | list | dict | tuple | range | BaseMadRef,
+    a: str | float | np.ndarray | bool | list | dict | tuple | range | BaseMadRef,
 ) -> type:
     """Determine the type string for the given input.
 
