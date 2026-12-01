@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import logging
 import os
 import select
@@ -42,6 +43,31 @@ def _real_stream(stream, original):
     return original if type(stream).__name__ == "OutStream" else stream
 
 
+def _stream_fd(stream: TextIO, threads: list[threading.Thread], write_fds: list[int]) -> int:
+    """Return an fd for stream; without a real fd, forward a pipe to it from a thread."""
+    try:
+        return stream.fileno()
+    except io.UnsupportedOperation:
+        pass
+    except AttributeError as e:
+        raise TypeError(
+            "Stdout must be a file name, file descriptor, or an object with the fileno method"
+        ) from e
+    read_fd, write_fd = os.pipe()
+
+    def forward() -> None:
+        with os.fdopen(read_fd, "r", errors="replace") as pipe:
+            for line in pipe:
+                stream.write(line)
+                stream.flush()
+
+    thread = threading.Thread(target=forward, daemon=True)
+    thread.start()
+    threads.append(thread)
+    write_fds.append(write_fd)
+    return write_fd
+
+
 class MadProcess:
     def __init__(
         self,
@@ -76,16 +102,18 @@ class MadProcess:
             self.stdout_file = self.stdout_file_path.open("w")
             stdout = self.stdout_file
 
-        # Convert stdout to a file descriptor
-        try:
-            stdout_fileno: int = stdout.fileno()
-        except AttributeError as e:
-            raise TypeError(
-                "Stdout must be a file name, file descriptor, or an object with the fileno method"
-            ) from e
+        # Convert stdout to a file descriptor (forwarded by a thread if it has none)
+        self._forward_threads: list[threading.Thread] = []
+        forward_write_fds: list[int] = []
+        stdout_fileno = _stream_fd(stdout, self._forward_threads, forward_write_fds)
 
         # Redirect stderr to stdout, if specified
-        stderr = stdout if redirect_stderr else _real_stream(sys.stderr, sys.__stderr__).fileno()
+        if redirect_stderr:
+            stderr_fileno = stdout_fileno
+        else:
+            stderr_fileno = _stream_fd(
+                _real_stream(sys.stderr, sys.__stderr__), self._forward_threads, forward_write_fds
+            )
 
         # Create a chunk of code to start the process
         lua_debug_flag = "true" if debug else "false"
@@ -100,15 +128,13 @@ class MadProcess:
             bufsize=0,
             stdin=mad_read,  # Set the stdin of MAD to the read end of the pipe
             stdout=stdout_fileno,  # Forward stdout
-            stderr=stderr,  # Forward stderr
-            pass_fds=[
-                mad_write,
-                stdout_fileno,
-                _real_stream(sys.stderr, sys.__stderr__).fileno(),
-            ],  # Don't close these (python closes all fds by default)
+            stderr=stderr_fileno,  # Forward stderr
+            pass_fds=[mad_write, stdout_fileno, stderr_fileno],  # Python closes other fds
         )
 
         # Close the ends of the pipes that are not used by the process
+        for fd in forward_write_fds:
+            os.close(fd)
         os.close(mad_write)
         os.close(mad_read)
 
@@ -131,7 +157,11 @@ class MadProcess:
         )  # May not work on windows
 
         # Check if MAD started successfully using select
-        mad_rtrn = self.recv()
+        try:
+            mad_rtrn = self.recv()
+        except BrokenPipeError:
+            self.close()
+            raise OSError(f"Could not start {mad_path} process: it exited immediately") from None
         if not startup_status_checker[0] or mad_rtrn != "started":
             self.close()
             if mad_rtrn == "started":
@@ -336,6 +366,10 @@ class MadProcess:
                 self.process.kill()
                 self.process.wait()
 
+        # Flush forwarded output (threads end at EOF once MAD exits)
+        for thread in self._forward_threads:
+            thread.join(timeout=5)
+
         # Close the debug file if it exists
         with suppress(AttributeError):
             self.stdout_file.close()
@@ -348,7 +382,8 @@ class MadProcess:
 
     def __del__(self):
         """Destructor: Close the MAD process gracefully."""
-        self.close()
+        if hasattr(self, "process"):
+            self.close()
 
 
 class BaseMadRef:

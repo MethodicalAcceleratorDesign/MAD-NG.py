@@ -508,4 +508,5 @@ _last = {}
 
     def __del__(self):
         """Destructor: Close the MAD-NG process gracefully."""
-        self.close()
+        if "_MAD__process" in self.__dict__:
+            self.close()
