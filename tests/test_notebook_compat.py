@@ -5,38 +5,14 @@ from unittest import mock
 from pymadng import MAD
 
 
-class TestJupyterStdoutFallback(unittest.TestCase):
-    """Jupyter's ipykernel OutStream (and plain io.StringIO) raise
-    io.UnsupportedOperation from fileno() rather than AttributeError, and
-    older code only caught the latter, so MAD() would crash immediately
-    when used with the default stdout inside such environments.
-    """
-
-    def test_stdout_without_fileno_is_forwarded(self):
-        fake_stdout = io.StringIO()  # fileno() raises io.UnsupportedOperation
-        with MAD(stdout=fake_stdout, redirect_stderr=True) as mad:
-            mad.send("io.write('hello from mad-ng\\n')")
-            mad.send("py:send(1)")
-            self.assertEqual(mad.recv(), 1)
-
-        self.assertIn("hello from mad-ng", fake_stdout.getvalue())
-
-    def test_stderr_without_fileno_is_forwarded(self):
-        fake_stdout = io.StringIO()
-        fake_stderr = io.StringIO()
-        with (
-            mock.patch("sys.stderr", fake_stderr),
-            MAD(stdout=fake_stdout, redirect_stderr=False) as mad,
-        ):
-            mad.send("io.stderr:write('oops from mad-ng\\n')")
-            mad.send("py:send(1)")
-            self.assertEqual(mad.recv(), 1)
-
-        self.assertIn("oops from mad-ng", fake_stderr.getvalue())
-
-    def test_invalid_stdout_still_raises_typeerror(self):
+class TestInvalidStdout(unittest.TestCase):
+    def test_invalid_stdout_raises_typeerror(self):
         with self.assertRaises(TypeError):
             MAD(stdout=42)
+
+    def test_stdout_without_fileno_raises_typeerror(self):
+        with self.assertRaises(TypeError):
+            MAD(stdout=io.StringIO())
 
 
 class TestJupyterCompletion(unittest.TestCase):

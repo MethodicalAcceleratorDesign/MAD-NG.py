@@ -43,31 +43,6 @@ def _real_stream(stream, original):
     return original if type(stream).__name__ == "OutStream" else stream
 
 
-def _stream_fd(stream: TextIO, threads: list[threading.Thread], write_fds: list[int]) -> int:
-    """Return an fd for stream; without a real fd, forward a pipe to it from a thread."""
-    try:
-        return stream.fileno()
-    except io.UnsupportedOperation:
-        pass
-    except AttributeError as e:
-        raise TypeError(
-            "Stdout must be a file name, file descriptor, or an object with the fileno method"
-        ) from e
-    read_fd, write_fd = os.pipe()
-
-    def forward() -> None:
-        with os.fdopen(read_fd, "r", errors="replace") as pipe:
-            for line in pipe:
-                stream.write(line)
-                stream.flush()
-
-    thread = threading.Thread(target=forward, daemon=True)
-    thread.start()
-    threads.append(thread)
-    write_fds.append(write_fd)
-    return write_fd
-
-
 class MadProcess:
     def __init__(
         self,
@@ -102,18 +77,18 @@ class MadProcess:
             self.stdout_file = self.stdout_file_path.open("w")
             stdout = self.stdout_file
 
-        # Convert stdout to a file descriptor (forwarded by a thread if it has none)
-        self._forward_threads: list[threading.Thread] = []
-        forward_write_fds: list[int] = []
-        stdout_fileno = _stream_fd(stdout, self._forward_threads, forward_write_fds)
+        # Convert stdout to a file descriptor
+        try:
+            stdout_fileno: int = stdout.fileno()
+        except (AttributeError, io.UnsupportedOperation) as e:
+            raise TypeError(
+                "Stdout must be a file name, file descriptor, or an object with the fileno method"
+            ) from e
 
         # Redirect stderr to stdout, if specified
-        if redirect_stderr:
-            stderr_fileno = stdout_fileno
-        else:
-            stderr_fileno = _stream_fd(
-                _real_stream(sys.stderr, sys.__stderr__), self._forward_threads, forward_write_fds
-            )
+        stderr_fileno = (
+            stdout_fileno if redirect_stderr else _real_stream(sys.stderr, sys.__stderr__).fileno()
+        )
 
         # Create a chunk of code to start the process
         lua_debug_flag = "true" if debug else "false"
@@ -133,8 +108,6 @@ class MadProcess:
         )
 
         # Close the ends of the pipes that are not used by the process
-        for fd in forward_write_fds:
-            os.close(fd)
         os.close(mad_write)
         os.close(mad_read)
 
@@ -365,10 +338,6 @@ class MadProcess:
                 # If terminate fails, escalate to kill
                 self.process.kill()
                 self.process.wait()
-
-        # Flush forwarded output (threads end at EOF once MAD exits)
-        for thread in self._forward_threads:
-            thread.join(timeout=5)
 
         # Close the debug file if it exists
         with suppress(AttributeError):
