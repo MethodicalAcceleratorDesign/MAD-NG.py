@@ -12,16 +12,18 @@ Full reference (every call, type mapping, references, errors): `reference.md` ne
 ## Core API
 ```python
 from pymadng import MAD
-with MAD(stdout="/abs/path/mad.log") as mad:     # context manager closes the process
+
+with MAD(stdout="/abs/path/mad.log") as mad:  # context manager closes the process
     mad.send('MADX:load("/abs/lhc.seq")')
     mad.send('MADX.lhcb1.beam = beam {particle="proton", energy=6800.938}')
     mad["tws", "flw"] = mad.twiss(sequence="MADX.lhcb1", method=6, chrom=True)
-    df = mad.tws.to_df()                  # tfs DataFrame; headers in df.headers (q1, dq1, ...)
-    mad.send_vars(kqf=0.3)                # Python -> MAD globals
-    q1 = mad.recv_vars("tws.q1")          # one name -> scalar, several -> tuple
-    mad.send("py:send(MADX.lhcb1['MQ.12R1.B1'].k1)"); k1 = mad.recv()
-    mad["seq['QF'].k1"] = 0.31            # assignment by Lua expression
-    mad.import_module("MAD", "damap", "matrix", "vector")   # import names into Lua globals
+    df = mad.tws.to_df()  # tfs DataFrame; headers in df.headers (q1, dq1, ...)
+    mad.send_vars(kqf=0.3)  # Python -> MAD globals
+    q1 = mad.recv_vars("tws.q1")  # one name -> scalar, several -> tuple
+    mad.send("py:send(MADX.lhcb1['MQ.12R1.B1'].k1)")
+    k1 = mad.recv()
+    mad["seq['QF'].k1"] = 0.31  # assignment by Lua expression
+    mad.import_module("MAD", "damap", "matrix", "vector")  # import names into Lua globals
 ```
 - `mad.send(str)` runs Lua; `mad.recv()` reads each `py:send(...)` (`py` = `mad.py_name`). Exactly one `recv` per `py:send`, or the pipe desyncs. `py:send(tbl, true)` sends a Lua table as a dict/list.
 - Bit-exact numbers: `mad.send(f"x = {mad.py_name}:recv()").send(value)` instead of formatting floats into strings. numpy arrays and lists go as MAD matrices/vectors.
@@ -41,12 +43,12 @@ with MAD(stdout="/abs/path/mad.log") as mad:     # context manager closes the pr
 
 ## Streaming data during a long command (live plots, progress)
 ```python
-mad.send('function cmd () local tw = twiss{...}; py:send({tw.s, tw.beta11}, true); return tw end')
-result = mad.match(command=mad.cmd, variables=[...], equalities=[...])   # returns at once (async)
-mad.send(f"{mad.py_name}:send(nil)")                                     # sentinel, queued after match
-while (msg := mad.recv()) is not None:                                   # one message per command call
+mad.send("function cmd () local tw = twiss{...}; py:send({tw.s, tw.beta11}, true); return tw end")
+result = mad.match(command=mad.cmd, variables=[...], equalities=[...])  # returns at once (async)
+mad.send(f"{mad.py_name}:send(nil)")  # sentinel, queued after match
+while (msg := mad.recv()) is not None:  # one message per command call
     update_plot(*msg)
-mad["status", "fmin", "ncall"] = result                                  # unpack only AFTER the loop
+mad["status", "fmin", "ncall"] = result  # unpack only AFTER the loop
 ```
 - `mad[...] = mad.match(...)` before the loop does a `len()` round trip and reads a streamed message instead ("'list' object cannot be interpreted as an integer").
 
@@ -72,7 +74,7 @@ mad["status", "fmin", "ncall"] = result                                  # unpac
 - Python lists → Lua tables (`t[1]` is Python index 0); ints arrive back as `np.int32`.
 - TPSA: `py:send(tpsa)` → Python `(monomials uint8 2D, coefficients)`. `mad.send_tpsa(monos, coefs)` arrives in Lua as a **table** (`t[i]` = monomial string, `t[mono]` = coefficient), not a TPSA: rebuild with `tpsa:set`.
 - Damaps, objects, functions arrive as references: `mad.recv("lua_name")` (a bare `recv()` asserts "Reference must have a variable").
-- Anonymous results (`mad.MAD.matrix(2)`, `mad.twiss(...)` unassigned) occupy one of `num_temp_vars=8` `_last` slots until the Python ref is deleted; the 9th raises "Assigned too many anonymous variables". Assign into MAD (`mad["x"] = ...`) for long-lived values.
+- Assign results into MAD (`mad["x"] = ...`) when they need to remain available across multiple operations.
 - After a MAD error the queue can desync: messages from chunks sent after the failing one are still in the pipe (`mad.eval("1+1")` returned a stale `1`). Restart the process or drain until a known sentinel.
 - `mad.send_vars(name=np.array(...))` with a 1-D array fails ("Matrix must be of two dimensions"): send `mad.send("v = py:recv()").send(arr.reshape(-1, 1))`.
 - `mad.send(...)` returns the MAD object: end a notebook cell with `;` to avoid printing it.

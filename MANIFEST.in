@@ -9,3 +9,6 @@ include LICENSE
 #Include the MAD Files
 include src/pymadng/bin/mad_Linux
 include src/pymadng/bin/mad_Darwin
+
+# Agent skills are maintained in the repository, not distributed in the package.
+prune skills

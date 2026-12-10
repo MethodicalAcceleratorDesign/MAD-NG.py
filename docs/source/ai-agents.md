@@ -4,7 +4,7 @@
 
 # Skills for AI agents
 
-The repository ships a skill for AI coding agents that write PyMAD-NG code: [`skills/pymadng`](https://github.com/MethodicalAcceleratorDesign/MAD-NG.py/tree/main/skills/pymadng). It is a short `SKILL.md` plus a `reference.md`, in the format used by Claude Code and read as plain Markdown by other agents.
+The repository contains an independent skill for AI coding agents that write PyMAD-NG code: [`skills/pymadng`](https://github.com/MethodicalAcceleratorDesign/MAD-NG.py/tree/main/skills/pymadng). It is a `SKILL.md` plus a `reference.md`, in the format used by Claude Code and readable as plain Markdown by other agents. The skill is for repository users and is not included in the Python package release.
 
 It holds what an agent needs to avoid the usual mistakes:
 
@@ -22,4 +22,4 @@ cp -r skills/pymadng ~/.claude/skills/        # all projects
 cp -r skills/pymadng .claude/skills/          # one project
 ```
 
-The skill covers PyMAD-NG only. For the MAD-NG language itself, point the agent at the [MAD-NG manual](https://madx.web.cern.ch/releases/madng/html/).
+The skill covers PyMAD-NG. For MAD-NG language details, it links directly to the [MAD-NG manual](https://madx.web.cern.ch/releases/madng/html/); it does not require or refer to a separate MAD-NG agent skill.

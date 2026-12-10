@@ -1,7 +1,7 @@
 # pymadng reference
 
 ## MAD(...)
-`MAD(mad_path=None, py_name="py", raise_on_madng_error=True, debug=False, stdout=None, redirect_stderr=False, num_temp_vars=8, ipython_use_jedi=False)`
+`MAD(mad_path=None, py_name="py", raise_on_madng_error=True, debug=False, stdout=None, redirect_stderr=False, ipython_use_jedi=False)`
 - Starts `mad` as a subprocess and imports `element sequence mtable twiss beta0 beam survey object track match` from `MAD` into Lua globals. Anything else: `mad.import_module("MAD", "damap", "matrix")` or `local x in MAD` inside a chunk.
 - `stdout=` path or file: MAD's prints and error tracebacks go there. `debug=True` records every sent chunk (`mad.history()`; empty otherwise) and logs the byte stream.
 - Use `with MAD() as mad:` or `mad.close()`. One process per thread/worker.
@@ -24,7 +24,7 @@ Python → Lua types: `float`/`np.float64` → number (binary), `int` < 2³¹ �
 - `mad.twiss(sequence=mad.lhcb1, method=6)`, `mad.MAD.matrix(2)`, `mad.MADX.load("'/abs/file.seq'")`: returns a `_last[i]` reference immediately (asynchronous).
 - Argument rules: a Python **string is Lua code** (`"MADX.lhcb1"`, `"'proton'"` for a Lua string, `"\\t -> t.q1"` for a lambda); numbers/arrays/lists go binary via `py:recv()`; `MadRef`s by name; dicts/lists of these are built recursively.
 - Methods: `mad.tws.write(...)`, `mad.seq.select(...)` pass the parent as `self` automatically.
-- Anonymous results hold one of `num_temp_vars` (8) `_last` slots until the Python object is garbage-collected; the 9th raises "Assigned too many anonymous variables". Assign into MAD (`mad["tws", "flw"] = ...`) instead of keeping many `_last` refs.
+- Assign results into MAD (`mad["tws", "flw"] = ...`) when they need to remain available across multiple operations.
 
 ## Receiving
 | Call | Result |
